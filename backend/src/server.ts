@@ -98,7 +98,8 @@ app.get('/api/radio/next', async (req: Request, res: Response) => {
       res.status(400).json({ error: 'Missing videoId' });
       return;
     }
-    const recommendations = await YouTubeService.getNextRecommendations(videoId);
+    const seedQuery = typeof req.query.seed === 'string' ? req.query.seed.trim().slice(0, 200) : '';
+    const recommendations = await YouTubeService.getNextRecommendations(videoId, seedQuery);
     res.json({ items: recommendations });
   } catch (err: any) {
     console.error('Radio next error:', err);

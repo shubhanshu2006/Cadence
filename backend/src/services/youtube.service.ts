@@ -189,7 +189,7 @@ export class YouTubeService {
   /**
    * Get Up Next recommendations (Continuous radio autoplay queue)
    */
-  static async getNextRecommendations(videoId: string): Promise<SongItem[]> {
+  static async getNextRecommendations(videoId: string, seedQuery = ''): Promise<SongItem[]> {
     try {
       const yt = await this.getInstance();
       const upNext = await yt.music.getUpNext(videoId);
@@ -207,9 +207,9 @@ export class YouTubeService {
       // YouTube enforces BotGuard on datacenter IPs; cleanly fallback to smart search recommendations
     }
 
-    // Resilient fallback: search popular radio mix recommendations
+    if (!seedQuery) return [];
     try {
-      const fallbackTracks = await this.search('trending hits radio mix');
+      const fallbackTracks = await this.search(seedQuery);
       return fallbackTracks.filter((s) => s.id !== videoId).slice(0, 15);
     } catch {
       return [];
