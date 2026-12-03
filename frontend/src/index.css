@@ -287,6 +287,62 @@ body {
 }
 
 /* Hero Section */
+.home-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+.radio-cover { display: none; }
+.hero-actions { margin-top: 1.25rem; }
+.hero-actions button:disabled { opacity: .55; cursor: default; }
+.pagination-dots button { border: 0; }
+
+.dial-pages {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dial-pages::-webkit-scrollbar { display: none; }
+.dial-page {
+  flex: 0 0 100%;
+  min-width: 0;
+  align-content: start;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.search-page { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.collection-heading { display: flex; align-items: center; gap: 14px; }
+.collection-heading > svg {
+  width: 48px;
+  height: 48px;
+  padding: 12px;
+  color: var(--accent-coral);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-highlight);
+  border-radius: 15px;
+  flex: none;
+}
+.collection-heading h1 {
+  font: 650 clamp(1.7rem, 4vw, 2.3rem)/1.12 var(--font-display);
+  letter-spacing: -.04em;
+}
+.collection-heading p { margin-top: 4px; font-size: .85rem; color: var(--text-muted); }
+.favorites-page .collection-heading { margin-bottom: 1.25rem; }
+.playlist-open, button.suggestion-item {
+  display: block;
+  max-width: 100%;
+  font-family: inherit;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.suggestion-item { display: flex; width: 100%; font-size: inherit; }
+.search-page .category-card { font-family: inherit; text-align: left; }
+
 .hero-banner {
   position: relative;
   overflow: hidden;
@@ -3548,5 +3604,179 @@ body {
 
   .now-playing-bottom-extras {
     justify-content: flex-end;
+  }
+
+  .app-container {
+    --gutter: clamp(14px, 4vw, 24px);
+    --dock-height: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: var(--dock-height);
+  }
+  .app-container:has(.player-bar) { padding-bottom: calc(var(--dock-height) + 74px); }
+  .main-content { padding: 8px var(--gutter) 20px; }
+  .navbar {
+    height: calc(60px + env(safe-area-inset-top, 0px));
+    margin: 0;
+    padding: env(safe-area-inset-top, 0px) var(--gutter) 0;
+    background: var(--bg-base);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .navbar .nav-brand { gap: 9px; }
+  .navbar .nav-brand span { font-size: 1.35rem; }
+  .nav-brand-img { box-shadow: none; }
+  .nav-right .icon-btn, .player-controls .icon-btn { min-width: 44px; min-height: 44px; }
+
+  .home-feed { gap: 26px; }
+  .hero-banner {
+    isolation: isolate;
+    min-height: 174px;
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: none;
+    background: var(--bg-surface-elevated);
+  }
+  .radio-cover {
+    display: block;
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 65%;
+    height: 100%;
+    object-fit: cover;
+    z-index: -2;
+  }
+  .hero-banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, var(--bg-surface-elevated) 15%, rgba(28,19,34,.94) 40%, rgba(28,19,34,.12) 100%);
+  }
+  .hero-text { max-width: 75%; }
+  .hero-text h1 { font-size: clamp(1.8rem, 7vw, 2.5rem); letter-spacing: -.045em; margin-bottom: 4px; }
+  .hero-text p { color: var(--text-main); overflow-wrap: anywhere; }
+  .hero-actions { margin-top: 16px; }
+  .hero-actions .btn-primary { min-height: 44px; padding: 0 18px; color: var(--bg-base); box-shadow: none; }
+
+  .section-header { align-items: center; }
+  .section-header .section-title { letter-spacing: -.035em; font-size: 1.35rem !important; }
+  .grid-3x3 { gap: 0; border-block: 1px solid var(--border-subtle); }
+  .speed-dial-card {
+    min-height: 64px;
+    padding: 7px 0;
+    gap: 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .speed-dial-card + .speed-dial-card { border-top: 1px solid var(--border-subtle); }
+  .speed-dial-card:hover { transform: none; }
+  .speed-dial-card.active-playing .speed-dial-title { color: var(--accent-pink); }
+  .speed-dial-card .card-action-btns { gap: 0; }
+  .speed-dial-card .card-quick-btn, .speed-dial-card .play-hover-btn {
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    color: var(--text-muted);
+  }
+  .speed-dial-card .play-hover-btn svg { fill: currentColor; }
+  .speed-dial-artist { margin-top: 4px; }
+  .pagination-dots { gap: 0; margin: 0; }
+  .pagination-dots .dot {
+    width: 36px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    background: transparent;
+  }
+  .pagination-dots .dot::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 8px;
+    background: var(--text-dim);
+  }
+  .pagination-dots .dot.active::before { width: 18px; background: var(--accent-pink); }
+  .quick-picks-row { scroll-snap-type: x proximity; }
+  .quick-picks-row > * { scroll-snap-align: start; }
+  .search-input { font-size: 16px; min-height: 52px; }
+  .mobile-bottom-nav {
+    inset: auto 0 0;
+    height: var(--dock-height);
+    padding: 0 6px env(safe-area-inset-bottom, 0px);
+    background: var(--bg-surface);
+    border: 0;
+    border-top: 1px solid var(--border-highlight);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .mobile-nav-btn { min-height: 48px; gap: 5px; border-radius: 12px; }
+  .mobile-nav-btn.active { background: rgba(255,42,133,.08); }
+  .app-container .toast-notification:not(.toast-has-player) {
+    bottom: calc(var(--dock-height) + 14px);
+  }
+  .app-container .toast-has-player { bottom: calc(var(--dock-height) + 84px); }
+  .mobile-nav-btn svg, .nav-right svg, .card-action-btns svg,
+  .collection-heading svg, .genre-pill svg { stroke-width: 1.65; }
+  .mobile-nav-btn.active svg { stroke-width: 2; }
+  .card-action-btns .lucide { width: 18px; height: 18px; }
+  .search-page, .favorites-page, .history-page, .playlists-page { padding-top: 8px; }
+  .search-page .genre-pill { min-height: 44px; box-shadow: none; padding-inline: 14px; }
+  .search-page .genre-pill svg { color: var(--accent-coral); }
+  .search-page .search-categories-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .search-page .category-card {
+    justify-content: flex-end;
+    min-height: 116px;
+    padding: 14px;
+    gap: 4px;
+    box-shadow: inset 0 -80px 60px -35px rgba(9,6,11,.7);
+  }
+  .search-page .category-title { font-size: 1.03rem; line-height: 1.2; }
+  .search-page .category-subtitle { font-size: .75rem; }
+  .history-empty-state {
+    min-height: 210px;
+    padding: 22px;
+    border-style: solid;
+    background: var(--bg-surface);
+  }
+  .history-empty-state .btn-secondary { min-height: 44px; margin-top: 10px; }
+  .favorites-page .card-action-btns .icon-btn { width: 44px; height: 44px; }
+  .playlists-page .playlists-hero {
+    padding: 0 !important;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .playlist-new-btn { grid-row: 1; justify-content: center; }
+  .playlists-actions .playlist-import-btn { border-radius: var(--radius-md); }
+  .playlist-card .playlist-hover-play { opacity: 1; transform: none; }
+  .playlist-card-cover { background: linear-gradient(145deg, var(--bg-surface-elevated), var(--bg-base)); }
+  .player-bar {
+    bottom: calc(var(--dock-height) + 6px);
+    left: var(--gutter);
+    right: var(--gutter);
+    padding: 0 10px;
+    background: var(--bg-surface-elevated);
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.3);
+  }
+  .player-bar .player-extras { display: none !important; }
+  .player-bar .player-track-info { max-width: none !important; }
+  .player-bar .play-pause-btn { width: 44px !important; height: 44px !important; }
+  .player-bar .vinyl-disc { animation: none; }
+  .queue-drawer {
+    bottom: 0 !important;
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .modal-content { max-height: 90dvh; overflow-y: auto; }
+  :focus-visible { outline: 2px solid var(--accent-orange); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }

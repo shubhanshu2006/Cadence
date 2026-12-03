@@ -31,6 +31,10 @@ const MainApp: React.FC = () => {
 
   const { toastMessage, currentSong } = usePlayer();
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [currentTab]);
+
   // Load home sections
   useEffect(() => {
     apiFetch('/api/home')
@@ -72,9 +76,9 @@ const MainApp: React.FC = () => {
 
         {currentTab === 'search' && <SearchView />}
 
-        {currentTab === 'liked' && <LikedView />}
+        {currentTab === 'liked' && <LikedView onSearch={() => setCurrentTab('search')} />}
 
-        {currentTab === 'history' && <HistoryView />}
+        {currentTab === 'history' && <HistoryView onSearch={() => setCurrentTab('search')} />}
 
         {currentTab === 'playlists' && <PlaylistsView />}
 

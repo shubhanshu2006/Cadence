@@ -106,9 +106,10 @@ export const MobileBottomNav: React.FC<Pick<NavbarProps, 'currentTab' | 'onSelec
   const { playlists } = usePlayer();
 
   return (
-    <nav className="mobile-bottom-nav">
+    <nav className="mobile-bottom-nav" aria-label="Main navigation">
       <button
         className={`mobile-nav-btn ${currentTab === 'home' ? 'active' : ''}`}
+        aria-current={currentTab === 'home' ? 'page' : undefined}
         onClick={() => onSelectTab('home')}
       >
         <Radio size={20} />
@@ -117,6 +118,7 @@ export const MobileBottomNav: React.FC<Pick<NavbarProps, 'currentTab' | 'onSelec
 
       <button
         className={`mobile-nav-btn ${currentTab === 'search' ? 'active' : ''}`}
+        aria-current={currentTab === 'search' ? 'page' : undefined}
         onClick={() => onSelectTab('search')}
       >
         <Search size={20} />
@@ -125,6 +127,7 @@ export const MobileBottomNav: React.FC<Pick<NavbarProps, 'currentTab' | 'onSelec
 
       <button
         className={`mobile-nav-btn ${currentTab === 'liked' ? 'active' : ''}`}
+        aria-current={currentTab === 'liked' ? 'page' : undefined}
         onClick={() => onSelectTab('liked')}
       >
         <Heart size={20} />
@@ -133,6 +136,7 @@ export const MobileBottomNav: React.FC<Pick<NavbarProps, 'currentTab' | 'onSelec
 
       <button
         className={`mobile-nav-btn ${currentTab === 'history' ? 'active' : ''}`}
+        aria-current={currentTab === 'history' ? 'page' : undefined}
         onClick={() => onSelectTab('history')}
       >
         <History size={20} />
@@ -141,6 +145,7 @@ export const MobileBottomNav: React.FC<Pick<NavbarProps, 'currentTab' | 'onSelec
 
       <button
         className={`mobile-nav-btn ${currentTab === 'playlists' ? 'active' : ''}`}
+        aria-current={currentTab === 'playlists' ? 'page' : undefined}
         onClick={() => onSelectTab('playlists')}
       >
         <div style={{ position: 'relative', display: 'inline-flex' }}>
