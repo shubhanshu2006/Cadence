@@ -78,112 +78,39 @@ export class YouTubeService {
     return [];
   }
 
-  /**
-   * Get Home feed tracks (Trending, Charts, Quick Picks)
-   */
-  static async getHomeFeed(): Promise<HomeSection[]> {
-    const sections: HomeSection[] = [];
+  static getHomeFeed(): HomeSection[] {
+    const track = (id: string, title: string, ...artists: string[]): SongItem => ({
+      id,
+      title,
+      artists: artists.map((name) => ({ name })),
+      thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    });
 
-    try {
-      const yt = await this.getInstance();
-      
-      // Explore & Charts
-      try {
-        const explore = await yt.music.getExplore();
-        if (explore && (explore as any).top_songs) {
-          const songs: SongItem[] = [];
-          for (const s of ((explore as any).top_songs || [])) {
-            const parsed = this.parseMusicItem(s);
-            if (parsed) songs.push(parsed);
-          }
-          if (songs.length > 0) {
-            sections.push({
-              title: 'Top Hits & Trending Charts',
-              items: songs.slice(0, 15),
-            });
-          }
-        }
-      } catch {
-        // Explore optional
-      }
-
-      // Home feed sections
-      const home = await yt.music.getHomeFeed();
-      if (home.sections) {
-        for (const sec of home.sections) {
-          const rawTitle = (sec as any).title?.toString() || '';
-          const items: SongItem[] = [];
-          if ('contents' in sec && Array.isArray((sec as any).contents)) {
-            for (const it of (sec as any).contents) {
-              const song = this.parseMusicItem(it);
-              if (song) items.push(song);
-            }
-          }
-          if (items.length >= 3) {
-            sections.push({
-              title: rawTitle || 'Recommended For You',
-              items: items.slice(0, 15),
-            });
-          }
-        }
-
-        // If home sections had playlist shelves (like "Hits of 2026", "Uncut Bollywood"):
-        // Unpack the actual playable songs from those playlists
-        for (const sec of home.sections) {
-          if ('contents' in sec && Array.isArray((sec as any).contents)) {
-            const playlistsInSec = (sec as any).contents.filter(
-              (c: any) => c.item_type === 'playlist' || (typeof c.id === 'string' && c.id.startsWith('VL'))
-            );
-            if (playlistsInSec.length > 0 && sections.length < 5) {
-              for (const plItem of playlistsInSec.slice(0, 2)) {
-                try {
-                  const plId = (plItem.id || '').replace(/^VL/, '');
-                  const plData = await yt.music.getPlaylist(plId);
-                  if (plData && plData.items && plData.items.length > 0) {
-                    const plSongs: SongItem[] = [];
-                    for (const t of plData.items) {
-                      const parsedTrack = this.parseMusicItem(t);
-                      if (parsedTrack) plSongs.push(parsedTrack);
-                    }
-                    if (plSongs.length >= 4) {
-                      const plTitle = plItem.title?.text || plItem.title?.toString() || (plData as any)?.title?.toString() || (plData as any)?.header?.title?.toString() || 'Featured Hits';
-                      sections.push({
-                        title: plTitle,
-                        items: plSongs.slice(0, 15),
-                      });
-                    }
-                  }
-                } catch {}
-              }
-              break;
-            }
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Innertube getHomeFeed failed, using curated trending list:', err);
-    }
-
-    if (sections.length < 3) {
-      // Fallback search popular charts
-      const popSongs = await this.search('top trending songs global hits', 'songs');
-      if (popSongs.length > 0) {
-        sections.push({
-          title: 'Trending Global Hits',
-          items: popSongs.slice(0, 15),
-        });
-      }
-
-      const chillSongs = await this.search('chill lofi acoustic music', 'songs');
-      if (chillSongs.length > 0) {
-        sections.push({
-          title: 'Chill & Relaxing Picks',
-          items: chillSongs.slice(0, 15),
-        });
-      }
-    }
-
-    return sections;
+    return [
+      {
+        title: 'Hindi Film Favourites',
+        items: [
+          track('BddP6PYo2gs', 'Kesariya', 'Arijit Singh'),
+          track('II2EO3Nw4m0', 'Badtameez Dil', 'Benny Dayal', 'Shefali Alvares'),
+          track('jHNNMj5bNQw', 'Kabira', 'Rekha Bhardwaj', 'Tochi Raina'),
+          track('284Ov7ysmfA', 'Channa Mereya', 'Arijit Singh'),
+          track('Hxy8BZGQ5Jo', 'Balam Pichkari', 'Vishal Dadlani', 'Shalmali Kholgade'),
+          track('T94PHkuydcw', 'Kun Faya Kun', 'A.R. Rahman', 'Javed Ali', 'Mohit Chauhan'),
+          track('V3NHpNmYY8U', 'Ilahi', 'Arijit Singh'),
+        ],
+      },
+      {
+        title: 'Mellow Hindi Picks',
+        items: [
+          track('gJLVTKhTnog', 'Husn', 'Anuv Jain'),
+          track('fSS_R91Nimw', 'Iktara', 'Kavita Seth', 'Amitabh Bhattacharya'),
+          track('qLCLvzTGFVM', 'Dil Mere', 'The Local Train'),
+          track('vt4jX0iRgCg', 'Kho Gaye Hum Kahan', 'Jasleen Royal', 'Prateek Kuhad'),
+          track('xRb8hxwN5zc', 'Agar Tum Saath Ho', 'Alka Yagnik', 'Arijit Singh'),
+          track('IJq0yyWug1k', 'Tum Hi Ho', 'Arijit Singh'),
+        ],
+      },
+    ];
   }
 
   /**
