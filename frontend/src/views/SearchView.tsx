@@ -4,6 +4,7 @@ import { Search as SearchIcon, Play, Pause, Music, X, ListPlus, FolderPlus, Spar
 import { SongItem } from '../types';
 import { usePlayer } from '../context/PlayerContext';
 import { apiFetch } from '../utils/api';
+import { searchSongs } from '../utils/musicCatalog';
 
 export const SearchView: React.FC = () => {
   const { currentSong, isPlaying, playSong, togglePlayPause, addToQueue, setTargetSongForPlaylist } = usePlayer();
@@ -64,11 +65,10 @@ export const SearchView: React.FC = () => {
     setIsLoading(true);
     setShowSuggestions(false);
 
-    apiFetch(`/api/search?q=${encodeURIComponent(searchQuery)}`)
-      .then((res) => res.json())
-      .then((data) => {
+    searchSongs(searchQuery)
+      .then((items) => {
         if (version !== searchVersion.current) return;
-        setResults(data.items || []);
+        setResults(items);
         setIsLoading(false);
       })
       .catch(() => {

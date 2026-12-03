@@ -1,5 +1,5 @@
 import type { SongItem } from '../types';
-import { apiFetch } from './api';
+import { radioSongs } from './musicCatalog';
 
 const pending = new Map<string, Promise<SongItem[]>>();
 
@@ -31,13 +31,9 @@ export function getRelatedSongs(song: SongItem): Promise<SongItem[]> {
   const existing = pending.get(song.id);
   if (existing) return existing;
   const artist = song.artists?.find((item) => item.name && item.name !== 'Various Artists')?.name;
-  const params = new URLSearchParams({ videoId: song.id, seed: artist || song.title });
-  const request = apiFetch('/api/radio/next?' + params)
-    .then(async (response) => {
-      if (!response.ok) return [];
-      const { items } = await response.json();
-      return Array.isArray(items) ? uniqueSongs(items).filter((item) => item.id !== song.id) : [];
-    })
+  const seed = artist || song.title;
+  const request = radioSongs(song.id, seed)
+    .then(uniqueSongs)
     .catch(() => [])
     .finally(() => pending.delete(song.id));
   pending.set(song.id, request);

@@ -40,7 +40,7 @@ const MainApp: React.FC = () => {
     apiFetch('/api/home')
       .then((res) => res.json())
       .then((data) => {
-        if (data.sections) {
+        if (Array.isArray(data.sections)) {
           setHomeSections(data.sections);
         }
         setIsLoadingHome(false);
