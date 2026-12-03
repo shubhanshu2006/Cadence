@@ -200,7 +200,7 @@ export const PlaylistsView: React.FC = () => {
                     if (isThisCurrent) {
                       togglePlayPause();
                     } else {
-                      playPlaylist(selectedPlaylist.id, idx, false);
+                      playSong(song);
                     }
                   }}
                 >

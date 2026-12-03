@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Play, Pause, Radio, Flame, ListPlus, FolderPlus } from 'lucide-react';
 import { SongItem, HomeSection } from '../types';
 import { SpeedDial } from '../components/SpeedDial';
 import { QuickPicks } from '../components/QuickPicks';
 import { usePlayer } from '../context/PlayerContext';
-import { apiFetch } from '../utils/api';
+import { getRelatedSongs, mixSongs } from '../utils/recommendations';
 
 interface HomeViewProps {
   homeSections: HomeSection[];
@@ -26,65 +26,36 @@ export const HomeView: React.FC<HomeViewProps> = ({
     likedSongs,
     playlists,
   } = usePlayer();
-  const [personalizedSongs, setPersonalizedSongs] = useState<SongItem[]>([]);
-  const [isLoadingPersonalized, setIsLoadingPersonalized] = useState(false);
-
-  const personalSourceSongs = [...history, ...likedSongs, ...playlists.flatMap((playlist) => playlist.songs)]
-    .filter((song, index, songs) => songs.findIndex((item) => item.id === song.id) === index);
-  const personalSeedSongs = [
-    ...history.slice(0, 2),
-    ...likedSongs.slice(0, 2),
-    ...playlists.flatMap((playlist) => playlist.songs).slice(0, 3),
-  ].filter((song, index, songs) => songs.findIndex((item) => item.id === song.id) === index);
-  const hasPersonalSignals = personalSourceSongs.length > 0;
+  const [result, setResult] = useState<{ seeds: SongItem[]; songs: SongItem[] }>();
+  const playlistSongs = useMemo(() => mixSongs(
+    playlists.map((playlist) => playlist.songs.slice().reverse()), 54
+  ), [playlists]);
+  const savedSongs = useMemo(() => mixSongs([likedSongs, playlistSongs], 54), [likedSongs, playlistSongs]);
+  const sources = useMemo(() => mixSongs([history, likedSongs, playlistSongs], 54), [history, likedSongs, playlistSongs]);
+  const seeds = useMemo(() => sources.slice(0, 7), [sources]);
+  const hasPersonalSignals = sources.length > 0;
+  const isLoadingPersonalized = hasPersonalSignals && result?.seeds !== seeds;
+  const recommendations = result?.seeds === seeds ? result.songs : [];
   const personalCatalog = hasPersonalSignals
-    ? personalizedSongs
+    ? mixSongs([sources, recommendations], 54)
     : homeSections.flatMap((section) => section.items);
-
-  // Use the personal catalog for all primary Home shelves. New users fall back to the server feed.
   const speedDialSongs = personalCatalog.slice(0, 27);
-  const quickPickSongs = personalCatalog.slice(27, 45).length > 0
+  const quickPickSongs = personalCatalog.length > 27
     ? personalCatalog.slice(27, 45)
     : personalCatalog.slice(9, 21);
 
   useEffect(() => {
-    const sourceSongs = personalSourceSongs;
-    const seeds = personalSeedSongs.slice(0, 7);
-    if (seeds.length === 0) {
-      setPersonalizedSongs([]);
-      return;
-    }
-
+    if (!seeds.length) return;
     let cancelled = false;
-    setIsLoadingPersonalized(true);
-    Promise.all(
-      seeds.map(async (seed) => {
-        try {
-          const response = await apiFetch(`/api/radio/next?videoId=${encodeURIComponent(seed.id)}`);
-          if (!response.ok) return [];
-          const data = await response.json();
-          return Array.isArray(data.items) ? data.items as SongItem[] : [];
-        } catch {
-          return [];
-        }
-      })
-    ).then((recommendationGroups) => {
-      if (cancelled) return;
-      const sourceIds = new Set(sourceSongs.map((song) => song.id));
-      const recommendations = recommendationGroups
-        .flat()
-        .filter((song) => !sourceIds.has(song.id))
-        .filter((song, index, songs) => songs.findIndex((item) => item.id === song.id) === index)
-        .slice(0, 36);
-      setPersonalizedSongs([...sourceSongs, ...recommendations].slice(0, 54));
-    }).finally(() => {
-      if (!cancelled) setIsLoadingPersonalized(false);
+    const known = new Set([...history, ...likedSongs, ...playlists.flatMap((p) => p.songs)].map((s) => s.id));
+    Promise.all(seeds.map(getRelatedSongs)).then((groups) => {
+      if (!cancelled) {
+        const songs = mixSongs(groups.map((group) => group.filter((song) => !known.has(song.id))), 54);
+        setResult({ seeds, songs });
+      }
     });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [history, likedSongs, playlists]);
+    return () => { cancelled = true; };
+  }, [seeds, history, likedSongs, playlists]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
@@ -114,13 +85,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </div>
 
       {/* Speed Dial 3x3 Card Grid */}
-      <SpeedDial songs={speedDialSongs} isLoading={isLoading} />
+      <SpeedDial songs={speedDialSongs} isLoading={!hasPersonalSignals && isLoading} />
 
       {isLoadingPersonalized && hasPersonalSignals && (
         <QuickPicks title="Made for you" songs={[]} isLoading />
       )}
-      {!isLoadingPersonalized && hasPersonalSignals && personalizedSongs.length > 0 && (
-        <QuickPicks title="Made for you" songs={personalizedSongs.slice(0, 18)} isLoading={false} />
+      {!isLoadingPersonalized && hasPersonalSignals && recommendations.length > 0 && (
+        <QuickPicks title="Made for you" songs={recommendations.slice(0, 18)} isLoading={false} />
       )}
 
       <QuickPicks
@@ -133,7 +104,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {(hasPersonalSignals
         ? [
             { title: 'Recommended From Your Listening', items: personalCatalog.slice(18, 30) },
-            { title: 'From Your Likes & Playlists', items: personalSourceSongs.slice(0, 12) },
+            { title: 'From Your Likes & Playlists', items: savedSongs.slice(0, 12) },
           ]
         : homeSections.filter((section) => section.title.toLowerCase() !== 'bachata')
       ).map((sec, idx) => {
