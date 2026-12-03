@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ChartNoAxesColumn, Clapperboard, Coffee, Zap, Guitar, Mic, Headphones, Heart, Leaf } from 'lucide-react';
 import { Search as SearchIcon, Play, Pause, Music, X, ListPlus, FolderPlus, Sparkles } from 'lucide-react';
 import { SongItem } from '../types';
 import { usePlayer } from '../context/PlayerContext';
@@ -7,21 +8,23 @@ import { apiFetch } from '../utils/api';
 export const SearchView: React.FC = () => {
   const { currentSong, isPlaying, playSong, togglePlayPause, addToQueue, setTargetSongForPlaylist } = usePlayer();
   const [query, setQuery] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const searchVersion = useRef(0);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [results, setResults] = useState<SongItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const GENRES = [
-    { name: 'Billboard Hits', icon: '🏆', query: 'billboard hot 100 hits' },
-    { name: 'Bollywood Hits', icon: '🌟', query: 'top bollywood trending songs' },
-    { name: 'Chill Lofi', icon: '☕', query: 'chill lofi beats study relax' },
-    { name: 'Pop Anthems', icon: '⚡', query: 'pop anthems top global hits' },
-    { name: 'Rock & Indie', icon: '🎸', query: 'rock indie top tracks' },
-    { name: 'Hip-Hop', icon: '🎤', query: 'hip hop top hits' },
-    { name: 'Electronic / EDM', icon: '🎧', query: 'electronic edm festival hits' },
-    { name: 'Romantic Vibes', icon: '💖', query: 'romantic love songs hits' },
-    { name: 'Acoustic & Unplugged', icon: '🌿', query: 'acoustic guitar unplugged covers' },
+    { name: 'Billboard Hits', icon: ChartNoAxesColumn, query: 'billboard hot 100 hits' },
+    { name: 'Bollywood Hits', icon: Clapperboard, query: 'top bollywood trending songs' },
+    { name: 'Chill Lofi', icon: Coffee, query: 'chill lofi beats study relax' },
+    { name: 'Pop Anthems', icon: Zap, query: 'pop anthems top global hits' },
+    { name: 'Rock & Indie', icon: Guitar, query: 'rock indie top tracks' },
+    { name: 'Hip-Hop', icon: Mic, query: 'hip hop top hits' },
+    { name: 'Electronic / EDM', icon: Headphones, query: 'electronic edm festival hits' },
+    { name: 'Romantic Vibes', icon: Heart, query: 'romantic love songs hits' },
+    { name: 'Acoustic & Unplugged', icon: Leaf, query: 'acoustic guitar unplugged covers' },
   ];
 
   const BROWSE_CATEGORIES = [
@@ -40,8 +43,9 @@ export const SearchView: React.FC = () => {
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      apiFetch(`/api/search/suggestions?q=${encodeURIComponent(query)}`)
+      apiFetch(`/api/search/suggestions?q=${encodeURIComponent(query)}`, { signal: controller.signal })
         .then((res) => res.json())
         .then((data) => {
           if (data.suggestions) setSuggestions(data.suggestions);
@@ -49,11 +53,13 @@ export const SearchView: React.FC = () => {
         .catch(() => {});
     }, 250);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [query]);
 
   const executeSearch = (searchQuery: string) => {
     if (!searchQuery.trim()) return;
+    const version = ++searchVersion.current;
+    setSubmitted(searchQuery);
     setQuery(searchQuery);
     setIsLoading(true);
     setShowSuggestions(false);
@@ -61,10 +67,12 @@ export const SearchView: React.FC = () => {
     apiFetch(`/api/search?q=${encodeURIComponent(searchQuery)}`)
       .then((res) => res.json())
       .then((data) => {
+        if (version !== searchVersion.current) return;
         setResults(data.items || []);
         setIsLoading(false);
       })
       .catch(() => {
+        if (version !== searchVersion.current) return;
         setResults([]);
         setIsLoading(false);
       });
@@ -76,7 +84,10 @@ export const SearchView: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+    <div className="search-page">
+      <header className="collection-heading">
+        <SearchIcon aria-hidden="true" /><h1>Search</h1>
+      </header>
       {/* Search Input Box */}
       <div className="search-input-wrap">
         <form onSubmit={handleSubmit} style={{ position: 'relative' }}>
@@ -84,10 +95,16 @@ export const SearchView: React.FC = () => {
           <input
             type="text"
             className="search-input"
-            placeholder="Search songs, artists, or genres on YouTube Music..."
+            aria-label="Search songs, artists, or genres"
+            placeholder="Songs, artists, or genres"
+            enterKeyHint="search"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setSubmitted('');
+              setResults([]);
+              setIsLoading(false);
+              searchVersion.current++;
               setShowSuggestions(true);
             }}
             onFocus={() => setShowSuggestions(true)}
@@ -96,9 +113,13 @@ export const SearchView: React.FC = () => {
             <button
               type="button"
               className="icon-btn"
+              aria-label="Clear search"
               style={{ position: 'absolute', right: '1.2rem', top: '50%', transform: 'translateY(-50%)' }}
               onClick={() => {
                 setQuery('');
+                searchVersion.current++;
+                setIsLoading(false);
+                setSubmitted('');
                 setSuggestions([]);
                 setResults([]);
               }}
@@ -111,7 +132,7 @@ export const SearchView: React.FC = () => {
           {showSuggestions && suggestions.length > 0 && (
             <div className="suggestions-dropdown">
               {suggestions.map((item, idx) => (
-                <div
+                <button type="button"
                   key={idx}
                   className="suggestion-item"
                   onClick={() => {
@@ -120,7 +141,7 @@ export const SearchView: React.FC = () => {
                 >
                   <SearchIcon size={16} color="var(--text-dim)" />
                   <span>{item}</span>
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -139,7 +160,7 @@ export const SearchView: React.FC = () => {
                 executeSearch(g.query);
               }}
             >
-              <span className="genre-pill-icon">{g.icon}</span>
+              <g.icon size={16} aria-hidden="true" />
               <span>{g.name}</span>
             </button>
           );
@@ -156,7 +177,7 @@ export const SearchView: React.FC = () => {
         <div>
           <h2 className="section-title" style={{ marginBottom: '1.2rem' }}>
             <Music size={20} color="#ff2d55" />
-            <span>Search Results for "{query}"</span>
+            <span>Results for “{submitted}”</span>
           </h2>
           <div className="grid-3x3">
             {results.map((song, sIdx) => {
@@ -224,9 +245,9 @@ export const SearchView: React.FC = () => {
             })}
           </div>
         </div>
-      ) : query.trim() ? (
+      ) : submitted ? (
         <div style={{ textAlign: 'center', padding: '4rem 0', color: 'var(--text-dim)' }}>
-          No songs found for "{query}". Try searching for another artist or song name.
+          No songs found for “{submitted}”. Try another artist or title.
         </div>
       ) : (
         <div className="search-explore-section">
@@ -236,7 +257,7 @@ export const SearchView: React.FC = () => {
           </h2>
           <div className="search-categories-grid">
             {BROWSE_CATEGORIES.map((cat, idx) => (
-              <div
+              <button type="button"
                 key={idx}
                 className="category-card"
                 style={{ background: cat.gradient }}
@@ -244,7 +265,7 @@ export const SearchView: React.FC = () => {
               >
                 <div className="category-title">{cat.title}</div>
                 <div className="category-subtitle">{cat.subtitle}</div>
-              </div>
+              </button>
             ))}
           </div>
         </div>

@@ -275,15 +275,10 @@ export const PlaylistsView: React.FC = () => {
   return (
     <div className="playlists-page">
       <div className="playlists-hero">
-        <div className="playlists-hero-copy">
-          <h1 className="section-title" style={{ fontSize: '1.8rem' }}>
-            <Library size={26} color="#ff2d55" />
-            <span>Your Playlists</span>
-          </h1>
-          <p>
-            Create, customize, and play your personalized collections.
-          </p>
-        </div>
+        <header className="collection-heading">
+          <Library aria-hidden="true" />
+          <div><h1>Playlists</h1><p>{playlists.length} {playlists.length === 1 ? 'collection' : 'collections'}</p></div>
+        </header>
 
         <div className="playlists-actions">
           <button className="playlist-import-btn playlist-import-spotify" onClick={() => setImportProvider('spotify')}>
@@ -310,8 +305,8 @@ export const PlaylistsView: React.FC = () => {
             onClick={() => setSelectedPlaylistId(pl.id)}
           >
             <div className="playlist-card-cover">
-              {pl.coverUrl ? (
-                <img src={pl.coverUrl} alt={pl.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {pl.coverUrl || pl.songs.length > 0 ? (
+                <img src={pl.coverUrl || pl.songs[0].thumbnailUrl || `https://i.ytimg.com/vi/${pl.songs[0].id}/hqdefault.jpg`} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <Library size={48} color="var(--text-dim)" />
               )}
@@ -332,9 +327,12 @@ export const PlaylistsView: React.FC = () => {
             </div>
 
             <div className="playlist-card-info">
-              <div className="playlist-card-name">
+              <button className="playlist-card-name playlist-open" onClick={(event) => {
+                event.stopPropagation();
+                setSelectedPlaylistId(pl.id);
+              }}>
                 {pl.name}
-              </div>
+              </button>
               <div className="playlist-card-count">
                 {pl.songs.length} {pl.songs.length === 1 ? 'track' : 'tracks'}
               </div>

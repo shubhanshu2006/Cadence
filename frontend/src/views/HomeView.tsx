@@ -58,17 +58,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [seeds, history, likedSongs, playlists]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '2.5rem' }}>
+    <div className="home-feed">
       {/* Hero Welcome Banner */}
       <div className="hero-banner">
+        {speedDialSongs[0] && (
+          <img className="radio-cover" alt=""
+            src={speedDialSongs[0].thumbnailUrl || `https://i.ytimg.com/vi/${speedDialSongs[0].id}/hqdefault.jpg`} />
+        )}
         <div className="hero-text">
-          <h1>Unlimited Music, Pure & Direct</h1>
-          <p>
-            Stream millions of tracks powered by YouTube Music, explore your personalized 3x3 Speed Dial, and sing along with real-time synchronized lyrics.
-          </p>
-          <div className="hero-actions" style={{ marginTop: '1.4rem' }}>
+          <h1>Cadence Radio</h1>
+          <p>{speedDialSongs[0]
+            ? `Starting with ${speedDialSongs[0].title}`
+            : 'Play a song and discover related tracks.'}</p>
+          <div className="hero-actions">
             <button
               className="btn-primary"
+              disabled={!speedDialSongs.length}
               onClick={() => {
                 if (speedDialSongs.length > 0) {
                   playSong(speedDialSongs[0]);
@@ -76,12 +81,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <Radio size={18} />
-              <span>Start Cadence Radio</span>
+              <span>Start radio</span>
             </button>
           </div>
         </div>
 
-        <div style={{ display: 'none' }} className="hero-artwork-desktop" />
       </div>
 
       {/* Speed Dial 3x3 Card Grid */}

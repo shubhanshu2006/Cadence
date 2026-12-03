@@ -2,7 +2,7 @@ import React from 'react';
 import { History, ListPlus, FolderPlus, Play, Pause } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
-export const HistoryView: React.FC = () => {
+export const HistoryView: React.FC<{ onSearch: () => void }> = ({ onSearch }) => {
   const {
     history,
     currentSong,
@@ -15,15 +15,13 @@ export const HistoryView: React.FC = () => {
 
   return (
     <div className="history-page">
-      <div className="section-header">
+      <header className="collection-heading">
+        <History aria-hidden="true" />
         <div>
-          <h1 className="section-title">
-            <History size={24} color="#8b5cf6" />
-            <span>Listening History</span>
-          </h1>
-          <p className="history-subtitle">Rediscover the songs you played recently.</p>
+          <h1>Listening history</h1>
+          <p>{history.length ? 'Most recently played first' : 'Recently played tracks'}</p>
         </div>
-      </div>
+      </header>
 
       {history.length > 0 ? (
         <div className="grid-3x3">
@@ -69,9 +67,9 @@ export const HistoryView: React.FC = () => {
         </div>
       ) : (
         <div className="history-empty-state">
-          <History size={44} />
           <h2>No listening history yet</h2>
-          <p>Play a song and it will appear here for easy replay.</p>
+          <p>Songs appear here as you play them.</p>
+          <button className="btn-secondary" onClick={onSearch}>Find a song</button>
         </div>
       )}
     </div>

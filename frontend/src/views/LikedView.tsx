@@ -2,7 +2,7 @@ import React from 'react';
 import { Heart, ListPlus, FolderPlus } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 
-export const LikedView: React.FC = () => {
+export const LikedView: React.FC<{ onSearch: () => void }> = ({ onSearch }) => {
   const {
     likedSongs,
     currentSong,
@@ -15,15 +15,13 @@ export const LikedView: React.FC = () => {
   } = usePlayer();
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
+    <div className="favorites-page">
       {/* Favorite Tracks */}
       <div>
-        <div className="section-header" style={{ marginBottom: '1.2rem' }}>
-          <h2 className="section-title">
-            <Heart size={22} color="#ff2d55" fill="#ff2d55" />
-            <span>Liked Songs ({likedSongs.length})</span>
-          </h2>
-        </div>
+        <header className="collection-heading">
+          <Heart aria-hidden="true" />
+          <div><h1>Favorites</h1><p>{likedSongs.length} saved {likedSongs.length === 1 ? 'track' : 'tracks'}</p></div>
+        </header>
 
         {likedSongs.length > 0 ? (
           <div className="grid-3x3">
@@ -85,8 +83,10 @@ export const LikedView: React.FC = () => {
             })}
           </div>
         ) : (
-          <div style={{ padding: '3rem 0', textAlign: 'center', color: 'var(--text-dim)' }}>
-            No favorites yet. Click the heart icon on any playing song to save it here!
+          <div className="history-empty-state">
+            <h2>Your favorites start here</h2>
+            <p>Tap the heart on a song to save it here.</p>
+            <button className="btn-secondary" onClick={onSearch}>Find a song</button>
           </div>
         )}
       </div>

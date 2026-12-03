@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, Flame, ListPlus, FolderPlus } from 'lucide-react';
 import { SongItem } from '../types';
 import { usePlayer } from '../context/PlayerContext';
@@ -10,11 +10,24 @@ interface SpeedDialProps {
 
 export const SpeedDial: React.FC<SpeedDialProps> = ({ songs, isLoading }) => {
   const { currentSong, isPlaying, playSong, togglePlayPause, addToQueue, setTargetSongForPlaylist } = usePlayer();
-  const [currentPage, setCurrentPage] = useState<number>(0);
-
-  const PAGE_SIZE = 9; // 3x3 grid
-  const totalPages = Math.ceil(songs.length / PAGE_SIZE) || 1;
-  const currentSongs = songs.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+  const [page, setPage] = useState(0);
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 768px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 768px)');
+    const resize = () => { setMobile(query.matches); setPage(0); };
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  const pageSize = mobile ? 4 : 9;
+  const totalPages = Math.max(1, Math.ceil(songs.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
+  useEffect(() => {
+    if (!isLoading && pagesRef.current) {
+      pagesRef.current.scrollLeft = 0;
+      setPage(0);
+    }
+  }, [pageSize, isLoading, songs[0]?.id]);
 
   if (isLoading) {
     return (
@@ -26,7 +39,7 @@ export const SpeedDial: React.FC<SpeedDialProps> = ({ songs, isLoading }) => {
           </h2>
         </div>
         <div className="grid-3x3">
-          {Array.from({ length: 9 }).map((_, i) => (
+          {Array.from({ length: pageSize }).map((_, i) => (
             <div key={i} className="speed-dial-card" style={{ opacity: 0.5 }}>
               <div style={{ width: 54, height: 54, background: 'rgba(255,255,255,0.06)', borderRadius: 8 }} />
               <div className="speed-dial-info">
@@ -54,14 +67,19 @@ export const SpeedDial: React.FC<SpeedDialProps> = ({ songs, isLoading }) => {
         </span>
       </div>
 
-      <div className="grid-3x3">
-        {currentSongs.map((song, sIdx) => {
+      <div className="dial-pages" ref={pagesRef} aria-label="Speed Dial pages"
+        onScroll={({ currentTarget }) => {
+          if (currentTarget.clientWidth) setPage(Math.round(currentTarget.scrollLeft / currentTarget.clientWidth));
+        }}>
+        {Array.from({ length: totalPages }, (_, index) => (
+          <div className="grid-3x3 dial-page" key={index} aria-label={`Page ${index + 1}`}>
+        {songs.slice(index * pageSize, (index + 1) * pageSize).map((song, sIdx) => {
           const isThisPlaying = currentSong?.id === song.id && isPlaying;
           const isThisSelected = currentSong?.id === song.id;
 
           return (
             <div
-              key={`${song.id}-${currentPage}-${sIdx}`}
+              key={`${song.id}-${sIdx}`}
               className={`speed-dial-card ${isThisSelected ? 'active-playing' : ''}`}
               onClick={() => {
                 if (isThisSelected) {
@@ -121,15 +139,23 @@ export const SpeedDial: React.FC<SpeedDialProps> = ({ songs, isLoading }) => {
             </div>
           );
         })}
+          </div>
+        ))}
       </div>
 
       {totalPages > 1 && (
         <div className="pagination-dots">
           {Array.from({ length: totalPages }).map((_, index) => (
-            <div
+            <button
               key={index}
               className={`dot ${index === currentPage ? 'active' : ''}`}
-              onClick={() => setCurrentPage(index)}
+              aria-label={`Speed Dial page ${index + 1}`}
+              aria-current={index === currentPage ? 'page' : undefined}
+              onClick={() => {
+                const rail = pagesRef.current;
+                if (rail) rail.scrollTo({ left: index * rail.clientWidth,
+                  behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+              }}
             />
           ))}
         </div>
