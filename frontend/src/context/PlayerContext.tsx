@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { SongItem, Playlist } from '../types';
-import { apiFetch, getApiBaseUrl } from '../utils/api';
+import { getApiBaseUrl } from '../utils/api';
+import { getRelatedSongs } from '../utils/recommendations';
 import { trackEvent } from '../utils/analytics';
 
 const getNotificationArtworkUrl = (song: SongItem) => {
@@ -43,7 +44,8 @@ interface PlayerContextType {
   playlists: Playlist[];
 
   // Actions
-  playSong: (song: SongItem, newQueue?: SongItem[]) => void;
+  playSong: (song: SongItem) => void;
+  playQueuedSong: (song: SongItem) => void;
   togglePlayPause: () => void;
   seekTo: (time: number) => void;
   playNext: () => void;
@@ -164,7 +166,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const manualPauseRef = useRef<boolean>(false);
   const nativeQueueCommandRef = useRef<boolean>(false);
   const queueAppendIndexRef = useRef<number>(-1);
-  const activeRadioTrackIdRef = useRef<string | null>(null);
+  const queueVersionRef = useRef(0);
 
   // Top-level silent audio element: triggers Android MediaSession in notification shade & prevents WebView throttling
   const silentAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -251,7 +253,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 if (pendingSongRef.current) {
                   const song = pendingSongRef.current;
                   pendingSongRef.current = null;
-                  playSong(song);
+                  event.target.loadVideoById(song.id);
+                  event.target.playVideo();
                 }
               },
               onStateChange: (event: any) => {
@@ -378,7 +381,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   // Play Song function (Direct, instant, authentic YouTube streaming)
-  const playSong = (song: SongItem, newQueue?: SongItem[]) => {
+  const startPlayback = (song: SongItem, newQueue?: SongItem[]) => {
     manualPauseRef.current = false;
     setCurrentSong(song);
     setCurrentTime(0);
@@ -396,17 +399,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (d > 0) setDuration(d);
     }
 
-    const isSongInQueue = queueRef.current.some((s) => s.id === song.id);
-
-    // Update queue if provided or if song is outside the queue
     if (newQueue) {
-      setQueue(newQueue);
+      queueVersionRef.current++;
       queueRef.current = newQueue;
-      queueAppendIndexRef.current = -1;
-    } else if (!isSongInQueue) {
-      const freshQueue = [song];
-      setQueue(freshQueue);
-      queueRef.current = freshQueue;
+      setQueue(newQueue);
       queueAppendIndexRef.current = -1;
     }
 
@@ -415,13 +411,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
     if (nativeBridge?.playTrack) {
-      const requestedQueue = newQueue || (isSongInQueue ? queueRef.current : [song]);
-      if (newQueue || !isSongInQueue) queueAppendIndexRef.current = -1;
-      const nativeQueue = [
-        ...requestedQueue,
-        ...(requestedQueue.some((item) => item.id === song.id) ? [] : [song]),
-      ].filter((item, index, items) => items.findIndex((candidate) => candidate.id === item.id) === index)
-        .slice(0, 20);
+      const nativeQueue = queueRef.current;
       const nativeStartIndex = Math.max(0, nativeQueue.findIndex((item) => item.id === song.id));
       try {
         ytPlayerRef.current?.pauseVideo?.();
@@ -455,48 +445,31 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pendingSongRef.current = song;
     }
 
-    // When playing a song outside the queue, always fetch recommendations according to that song
-    // and populate the queue. If playing within an existing queue, only prefetch if running low (< 5 songs ahead).
-    const currentIndex = queueRef.current.findIndex((s) => s.id === song.id);
-    const remainingAhead = currentIndex >= 0 ? queueRef.current.length - 1 - currentIndex : 0;
-    const shouldFetchRecommendations = !newQueue && (!isSongInQueue || remainingAhead < 5);
+  };
 
-    if (shouldFetchRecommendations && activeRadioTrackIdRef.current !== song.id) {
-      activeRadioTrackIdRef.current = song.id;
-      apiFetch(`/api/radio/next?videoId=${song.id}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (activeRadioTrackIdRef.current !== song.id) return;
-          if (data.items && Array.isArray(data.items)) {
-            const currentQueueIds = new Set(queueRef.current.map((item) => item.id));
-            const newItems = data.items.filter(
-              (item: SongItem) => !currentQueueIds.has(item.id)
-            );
-            const nativeBridge = typeof window !== 'undefined'
-              ? (window as any).AndroidMediaBridge
-              : null;
-            if (nativeBridge?.appendToQueue) {
-              newItems.forEach((item: SongItem) => {
-                nativeBridge.appendToQueue(
-                  item.id,
-                  item.title,
-                  item.artists?.map((artist) => artist.name).join(', ') || 'Cadence Music',
-                  getNotificationArtworkUrl(item)
-                );
-              });
-            }
-            setQueue((prev) => {
-              if (activeRadioTrackIdRef.current !== song.id) return prev;
-              const currentIds = new Set(prev.map((item) => item.id));
-              const filtered = newItems.filter((item: SongItem) => !currentIds.has(item.id));
-              const updatedQueue = [...prev, ...filtered];
-              queueRef.current = updatedQueue;
-              return updatedQueue;
-            });
-          }
-        })
-        .catch(() => {});
-    }
+  const playQueuedSong = (song: SongItem) => {
+    if (queueRef.current.some((item) => item.id === song.id)) startPlayback(song);
+  };
+
+  const playSong = (song: SongItem) => {
+    startPlayback(song, [song]);
+    const version = queueVersionRef.current;
+    void getRelatedSongs(song).then((songs) => {
+      if (queueVersionRef.current !== version) return;
+      const ids = new Set(queueRef.current.map((item) => item.id));
+      const additions = songs.filter((item) => !ids.has(item.id));
+      const nativeBridge = (window as any).AndroidMediaBridge;
+      for (const item of additions) {
+        nativeBridge?.appendToQueue?.(
+          item.id, item.title,
+          item.artists?.map((artist) => artist.name).join(', ') || 'Cadence Music',
+          getNotificationArtworkUrl(item)
+        );
+      }
+      setQueue((prev) => queueVersionRef.current === version
+        ? [...prev, ...additions.filter((item) => !prev.some((queued) => queued.id === item.id))]
+        : prev);
+    });
   };
 
   const togglePlayPause = () => {
@@ -761,7 +734,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const nextSong = currentQ[nextIndex];
     if (nextSong) {
-      playSong(nextSong);
+      playQueuedSong(nextSong);
     }
   };
 
@@ -784,9 +757,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const prevIndex = currentIndex - 1;
 
     if (prevIndex >= 0) {
-      playSong(currentQ[prevIndex]);
+      playQueuedSong(currentQ[prevIndex]);
     } else if (repeatModeRef.current === 'all') {
-      playSong(currentQ[currentQ.length - 1]);
+      playQueuedSong(currentQ[currentQ.length - 1]);
     } else {
       seekTo(0);
     }
@@ -914,6 +887,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const clearQueue = () => {
+    queueVersionRef.current++;
     const current = currentSongRef.current;
     setQueue(current ? [current] : []);
     showToast('Queue cleared');
@@ -1019,7 +993,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       songList = songList.sort(() => Math.random() - 0.5);
     }
     const startSong = songList[startIndex] || songList[0];
-    playSong(startSong, songList);
+    startPlayback(startSong, songList);
     showToast(`Playing playlist "${pl.name}"`);
   };
 
@@ -1040,6 +1014,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         toastMessage,
         playlists,
         playSong,
+        playQueuedSong,
         togglePlayPause,
         seekTo,
         playNext,

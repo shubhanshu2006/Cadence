@@ -8,7 +8,7 @@ interface QueueDrawerProps {
 }
 
 export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => {
-  const { queue, currentSong, playSong, shuffleQueue, clearQueue, removeFromQueue, reorderQueue } = usePlayer();
+  const { queue, currentSong, playQueuedSong, shuffleQueue, clearQueue, removeFromQueue, reorderQueue } = usePlayer();
 
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -125,7 +125,7 @@ export const QueueDrawer: React.FC<QueueDrawerProps> = ({ isOpen, onClose }) => 
                   onDrop={(e) => handleDrop(e, index)}
                   onDragEnd={handleDragEnd}
                   className={`queue-item ${isPlayingThis ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
-                  onClick={() => playSong(song)}
+                  onClick={() => playQueuedSong(song)}
                   style={{
                     cursor: isPlayingThis ? 'default' : 'grab',
                     opacity: isDragging ? 0.35 : 1,
