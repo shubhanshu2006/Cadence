@@ -145,6 +145,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // YouTube Player References & State Sync Refs
   const ytPlayerRef = useRef<any>(null);
+  const fallbackRef = useRef<string | null>(null);
+  const [fallbackId, setFallbackId] = useState<string | null>(null);
+
+  const leaveFallback = () => {
+    if (!fallbackRef.current) return;
+    fallbackRef.current = null;
+    setFallbackId(null);
+
+    ytPlayerRef.current?.stopVideo?.();
+  };
   const isYtReadyRef = useRef<boolean>(false);
   const pendingSongRef = useRef<SongItem | null>(null);
 
@@ -233,10 +243,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         try {
           ytPlayerRef.current = new window.YT.Player('cadence-yt-embed', {
             height: '240',
-            width: '240',
+            width: '100%',
             playerVars: {
               autoplay: 1,
-              controls: 0,
+              controls: 1,
               disablekb: 1,
               fs: 0,
               modestbranding: 1,
@@ -250,7 +260,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 try {
                   event.target.setVolume(isMutedRef.current ? 0 : volumeRef.current * 100);
                 } catch {}
-                if (pendingSongRef.current) {
+                if (fallbackRef.current && !manualPauseRef.current) {
+                  event.target.loadVideoById(fallbackRef.current);
+                } else if (pendingSongRef.current) {
                   const song = pendingSongRef.current;
                   pendingSongRef.current = null;
                   event.target.loadVideoById(song.id);
@@ -260,7 +272,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
               onStateChange: (event: any) => {
                 // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
                 const nativePlayback = typeof window !== 'undefined' && Boolean((window as any).AndroidMediaBridge?.playTrack);
-                if (nativePlayback) return;
+                if (nativePlayback && !fallbackRef.current) return;
+                if (fallbackRef.current) {
+                  console.info("CadenceEmbed state", event.data);
+                  if (event.data === 2) {
+                    setIsPlaying(false);
+                    return;
+                  }
+
+                }
                 if (event.data === 1) {
                   setIsPlaying(true);
                   manualPauseRef.current = false;
@@ -286,6 +306,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 }
               },
               onError: (event: any) => {
+                if (fallbackRef.current) {
+                  console.warn("CadenceEmbed error", event.data);
+                  showToast("This song is unavailable. Try another track.");
+                  setIsPlaying(false);
+                  return;
+                }
                 const nativePlayback = typeof window !== 'undefined' && Boolean((window as any).AndroidMediaBridge?.playTrack);
                 if (nativePlayback) return;
                 console.warn('YouTube Player notice (code:', event.data, ')');
@@ -326,10 +352,27 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {};
   }, []);
 
+  // Keep the native notification in sync when the web player supplies audio.
+  useEffect(() => {
+    if (!fallbackId) return;
+    const report = () => {
+      const yt = ytPlayerRef.current;
+      if (!yt?.getPlayerState || fallbackRef.current !== fallbackId) return;
+      (window as any).AndroidMediaBridge?.webProgress?.(
+        fallbackId, yt.getPlayerState() === 1,
+        Math.round((yt.getCurrentTime() || 0) * 1000),
+        Math.round((yt.getDuration() || 0) * 1000)
+      );
+    };
+    report();
+    const timer = window.setInterval(report, 1000);
+    return () => window.clearInterval(timer);
+  }, [fallbackId, isPlaying]);
+
   // Real-time progress interval timer while playing
   useEffect(() => {
     const nativePlayback = typeof window !== 'undefined' && Boolean((window as any).AndroidMediaBridge?.playTrack);
-    if (nativePlayback) return;
+    if (nativePlayback && !fallbackId) return;
 
     let timer: any = null;
     if (isPlaying) {
@@ -351,7 +394,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [isPlaying]);
+  }, [isPlaying, fallbackId]);
 
   // Persist storage
   useEffect(() => {
@@ -382,6 +425,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Play Song function (Direct, instant, authentic YouTube streaming)
   const startPlayback = (song: SongItem, newQueue?: SongItem[]) => {
+    leaveFallback();
     manualPauseRef.current = false;
     setCurrentSong(song);
     setCurrentTime(0);
@@ -477,7 +521,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     try {
       const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-      if (nativeBridge?.control) {
+      if (nativeBridge?.control && !fallbackRef.current) {
         nativeBridge.control(isPlaying
           ? 'com.cadence.web.ACTION_PAUSE'
           : 'com.cadence.web.ACTION_PLAY');
@@ -527,7 +571,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       navigator.mediaSession.setActionHandler('play', () => {
         manualPauseRef.current = false;
         const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-        if (nativeBridge?.control) {
+        if (nativeBridge?.control && !fallbackRef.current) {
           nativeBridge.control('com.cadence.web.ACTION_PLAY');
         } else {
           ytPlayerRef.current?.playVideo?.();
@@ -539,7 +583,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       navigator.mediaSession.setActionHandler('pause', () => {
         manualPauseRef.current = true;
         const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-        if (nativeBridge?.control) {
+        if (nativeBridge?.control && !fallbackRef.current) {
           nativeBridge.control('com.cadence.web.ACTION_PAUSE');
         } else {
           ytPlayerRef.current?.pauseVideo?.();
@@ -616,10 +660,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Expose global remote control handlers for Android Native Notification Buttons
   useEffect(() => {
     (window as any).CadenceRemoteControl = {
+      seek: (ms: number) => { if (fallbackRef.current) seekTo(ms / 1000); },
       play: () => {
         manualPauseRef.current = false;
         const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-        if (nativeBridge?.control) {
+        if (nativeBridge?.control && !fallbackRef.current) {
           nativeBridge.control('com.cadence.web.ACTION_PLAY');
         } else {
           ytPlayerRef.current?.playVideo?.();
@@ -630,7 +675,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pause: () => {
         manualPauseRef.current = true;
         const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-        if (nativeBridge?.control) {
+        if (nativeBridge?.control && !fallbackRef.current) {
           nativeBridge.control('com.cadence.web.ACTION_PAUSE');
         } else {
           ytPlayerRef.current?.pauseVideo?.();
@@ -660,7 +705,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   useEffect(() => {
+    (window as any).CadenceStreamUnavailable = (videoId: string) => {
+      if (manualPauseRef.current || (currentSongRef.current && currentSongRef.current.id !== videoId)) return;
+      fallbackRef.current = videoId;
+      setFallbackId(videoId);
+
+      console.info("CadenceEmbed ready", isYtReadyRef.current);
+      if (isYtReadyRef.current) ytPlayerRef.current.loadVideoById(videoId);
+    };
     (window as any).CadenceNativeTrack = (videoId: string) => {
+      if (fallbackRef.current && fallbackRef.current !== videoId) leaveFallback();
       const song = queueRef.current.find((item) => item.id === videoId);
       if (song) {
         setCurrentSong(song);
@@ -676,6 +730,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     return () => {
       delete (window as any).CadenceNativeTrack;
+      delete (window as any).CadenceStreamUnavailable;
     };
   }, []);
 
@@ -685,6 +740,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       durationMs: number,
       playing: boolean
     ) => {
+      if (fallbackRef.current) return;
       if (Number.isFinite(positionMs)) setCurrentTime(Math.max(0, positionMs / 1000));
       if (Number.isFinite(durationMs) && durationMs > 0) {
         setDuration(durationMs / 1000);
@@ -701,7 +757,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const nextTime = Math.max(0, Number.isFinite(time) ? time : 0);
     setCurrentTime(nextTime);
     const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-    if (nativeBridge?.seekTo) {
+    if (nativeBridge?.seekTo && !fallbackRef.current) {
       nativeBridge.seekTo(nextTime);
     } else if (ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
       try {
@@ -712,7 +768,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const playNext = () => {
     const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-    if (nativeBridge?.control && !nativeQueueCommandRef.current) {
+    if (nativeBridge?.control && !fallbackRef.current && !nativeQueueCommandRef.current) {
       nativeBridge.control('com.cadence.web.ACTION_NEXT');
       return;
     }
@@ -740,7 +796,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const playPrevious = () => {
     const nativeBridge = typeof window !== 'undefined' ? (window as any).AndroidMediaBridge : null;
-    if (nativeBridge?.control && !nativeQueueCommandRef.current) {
+    if (nativeBridge?.control && !fallbackRef.current && !nativeQueueCommandRef.current) {
       nativeBridge.control('com.cadence.web.ACTION_PREV');
       return;
     }
@@ -1042,23 +1098,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }}
     >
       {children}
-      {/* Headless YouTube Player Engine for authentic, unblocked browser streaming */}
-      <div
-        id="cadence-yt-player-container"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          right: 0,
-          width: '200px',
-          height: '200px',
-          opacity: 0.0001,
-          pointerEvents: 'none',
-          zIndex: -9999,
-          overflow: 'hidden',
-          clipPath: 'inset(100%)',
-        }}
-        aria-hidden="true"
-      >
+      <div id="cadence-yt-player-container" aria-hidden="true"
+        style={{ position: "fixed", width: 240, height: 240, left: -1000, pointerEvents: "none" }}>
         <div id="cadence-yt-embed" />
       </div>
     </PlayerContext.Provider>

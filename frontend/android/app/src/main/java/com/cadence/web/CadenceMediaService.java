@@ -22,6 +22,9 @@ import androidx.media3.common.Player;
 import androidx.media3.exoplayer.LoadControl;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.DefaultMediaNotificationProvider;
@@ -263,8 +266,7 @@ public class CadenceMediaService extends MediaSessionService {
                     player.addMediaItem(targetIndex, item);
                     player.seekTo(targetIndex, 0L);
                     player.prepare();
-                    playbackRequested = true;
-                    player.play();
+                    player.setPlayWhenReady(playbackRequested);
                     MainActivity activity = MainActivity.getInstance();
                     if (activity != null) activity.handleNativeTrack(videoId);
                 });
@@ -381,7 +383,20 @@ public class CadenceMediaService extends MediaSessionService {
         LoadControl loadControl = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
                 .build();
+        // A rejected signed URL needs another source, not repeated identical requests.
+        DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(this)
+                .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy() {
+                    @Override
+                    public long getRetryDelayMsFor(LoadErrorInfo info) {
+                        if (info.exception instanceof HttpDataSource.InvalidResponseCodeException
+                                && ((HttpDataSource.InvalidResponseCodeException) info.exception).responseCode == 403) {
+                            return C.TIME_UNSET;
+                        }
+                        return super.getRetryDelayMsFor(info);
+                    }
+                });
         player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(mediaSources)
                 .setLoadControl(loadControl)
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
@@ -391,14 +406,15 @@ public class CadenceMediaService extends MediaSessionService {
             public void onMediaItemTransition(MediaItem mediaItem, int reason) {
                 if (mediaItem == null) return;
                 String mediaId = mediaItem.mediaId;
-                currentVideoId = extractVideoId(mediaId);
+                String nextVideoId = extractVideoId(mediaId);
+                if (!nextVideoId.equals(currentVideoId)) recoveryAttempts = 0;
+                currentVideoId = nextVideoId;
                 currentTitle = mediaItem.mediaMetadata.title == null
                         ? null : mediaItem.mediaMetadata.title.toString();
                 currentArtist = mediaItem.mediaMetadata.artist == null
                         ? null : mediaItem.mediaMetadata.artist.toString();
                 currentArtworkUrl = mediaItem.mediaMetadata.artworkUri == null
                         ? null : mediaItem.mediaMetadata.artworkUri.toString();
-                recoveryAttempts = 0;
                 prefetchNextStream();
                 refreshPlaybackNotification();
                 MainActivity activity = MainActivity.getInstance();
@@ -417,8 +433,22 @@ public class CadenceMediaService extends MediaSessionService {
             }
 
             @Override
+            public void onPlayWhenReadyChanged(boolean ready, int reason) {
+                playbackRequested = ready;
+                reportProgress(ready);
+                MediaItem item = player.getCurrentMediaItem();
+                if (ready && item != null && !resolving && player.getPlayWhenReady()) {
+                    if (isUnresolved(item)) resolveCurrentTrack(true);
+                    else if (player.getPlayerError() != null && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                        recoveryAttempts = 0;
+                        resolveCurrentTrack(true, true);
+                    }
+                }
+            }
+
+            @Override
             public void onIsPlayingChanged(boolean isPlaying) {
-                reportProgress(isPlaying);
+                reportProgress(player.getPlayWhenReady());
                 progressHandler.removeCallbacks(progressReporter);
                 if (isPlaying) progressHandler.post(progressReporter);
             }
@@ -445,15 +475,16 @@ public class CadenceMediaService extends MediaSessionService {
             @Override
             public void onPlayerError(PlaybackException error) {
                 Log.e(TAG, "Native playback failed", error);
-                if (recoveryAttempts < 3) {
+                if (!playbackRequested || !player.getPlayWhenReady() || resolving) return;
+                MediaItem item = player.getCurrentMediaItem();
+                if (item == null) return;
+                if (isUnresolved(item)) {
+                    resolveCurrentTrack(true);
+                } else if (recoveryAttempts == 0) {
                     recoveryAttempts++;
-                    playbackRequested = true;
                     resolveCurrentTrack(true, true);
-                } else if (player.hasNextMediaItem()
-                        && currentVideoId.equals(extractVideoId(
-                                player.getCurrentMediaItem() == null
-                                        ? null : player.getCurrentMediaItem().mediaId))) {
-                    player.seekToNextMediaItem();
+                } else {
+                    handOffToWebPlayer();
                 }
             }
         });
@@ -496,6 +527,7 @@ public class CadenceMediaService extends MediaSessionService {
 
         String action = intent.getAction();
         if (ACTION_PLAY_TRACK.equals(action)) {
+            restoreNativePlayer();
             resolveAndPlay(
                     intent.getStringExtra(EXTRA_VIDEO_ID),
                     intent.getStringExtra(EXTRA_TITLE),
@@ -506,6 +538,8 @@ public class CadenceMediaService extends MediaSessionService {
                     intent.getIntExtra(EXTRA_START_INDEX, 0),
                     intent.getBooleanExtra(EXTRA_IS_PLAYING, true)
             );
+        } else if (webPlayer != null && (ACTION_PLAY.equals(action) || ACTION_PAUSE.equals(action))) {
+            notifyWebPlayer(action);
         } else if (ACTION_PLAY.equals(action)) {
             playbackRequested = true;
             if (player != null) player.play();
@@ -600,13 +634,11 @@ public class CadenceMediaService extends MediaSessionService {
                     mediaItems[index] = createUnresolvedMediaItem(items.getJSONObject(index), index);
                 }
                 int safeStartIndex = Math.max(0, Math.min(startIndex, mediaItems.length - 1));
+                // Never prepare a queue placeholder as an HTTP stream.
+                if (player.getPlaybackState() != Player.STATE_IDLE) player.stop();
                 player.setMediaItems(java.util.Arrays.asList(mediaItems), safeStartIndex, 0);
-                player.prepare();
-                player.setPlayWhenReady(shouldPlay);
-                if (shouldPlay) {
-                    player.play();
-                }
-                resolveCurrentTrack(shouldPlay);
+                player.setPlayWhenReady(playbackRequested);
+                resolveCurrentTrack(playbackRequested);
             } catch (Exception error) {
                 Log.e(TAG, "Unable to create native playback queue", error);
             }
@@ -736,41 +768,66 @@ public class CadenceMediaService extends MediaSessionService {
     }
 
     private void resolveCurrentTrack(boolean shouldPlay, boolean force) {
-        if (currentVideoId == null || (resolving && !force)) return;
-        if (force && resolving) {
-            resolveGeneration++;
-            resolving = false;
-            resolvingVideoId = null;
-        }
+        if (!shouldPlay || !playbackRequested || resolving || currentVideoId == null) return;
+        MediaItem item = player.getCurrentMediaItem();
+        if (item == null || (!force && !isUnresolved(item))) return;
+        String failedUrl = force && item.localConfiguration != null
+                ? item.localConfiguration.uri.toString() : null;
         resolving = true;
         final String videoId = currentVideoId;
         resolvingVideoId = videoId;
         final int generation = ++resolveGeneration;
         new Thread(() -> {
+            String url = null;
             try {
-                String streamUrl = StreamUrlResolver.resolveBlocking(videoId);
-                if (streamUrl == null || streamUrl.isEmpty()) {
-                    throw new IllegalStateException("No replacement audio URL returned");
-                }
-                runOnPlayerThread(() -> {
-                    resolving = false;
-                    resolvingVideoId = null;
-                    if (generation != resolveGeneration || !videoId.equals(currentVideoId)) return;
-                    applyResolvedStream(
-                            videoId,
-                            currentTitle,
-                            currentArtist,
-                            currentArtworkUrl,
-                            streamUrl,
-                            shouldPlay
-                    );
-                });
+                url = StreamUrlResolver.resolveBlocking(videoId, failedUrl);
             } catch (Exception error) {
+                Log.e(TAG, "Stream lookup failed", error);
+            }
+            final String streamUrl = url;
+            runOnPlayerThread(() -> {
+                if (generation != resolveGeneration) return;
                 resolving = false;
                 resolvingVideoId = null;
-                Log.e(TAG, "Unable to recover native audio stream", error);
-            }
-        }).start();
+                if (player == null || !videoId.equals(currentVideoId) || !playbackRequested) return;
+                if (streamUrl == null || streamUrl.isEmpty()) {
+                    handOffToWebPlayer();
+                    return;
+                }
+                applyResolvedStream(videoId, currentTitle, currentArtist, currentArtworkUrl,
+                        streamUrl, playbackRequested);
+            });
+        }, "Cadence-stream").start();
+    }
+
+    private WebAudioPlayer webPlayer;
+
+    static void webProgress(String id, boolean playing, long position, long duration) {
+        CadenceMediaService service = instance;
+        if (service != null && service.webPlayer != null && id.equals(service.currentVideoId)) {
+            service.webPlayer.update(playing, position, duration);
+        }
+    }
+
+    private void restoreNativePlayer() {
+        if (webPlayer == null) return;
+        mediaSession.setPlayer(player);
+        webPlayer.release();
+        webPlayer = null;
+    }
+
+    private void handOffToWebPlayer() {
+        if (!playbackRequested || currentVideoId == null) return;
+        String videoId = currentVideoId;
+        playbackRequested = false;
+        player.pause();
+        MainActivity activity = MainActivity.getInstance();
+        MediaItem item = player.getCurrentMediaItem();
+        if (activity == null || item == null || webPlayer != null) return;
+        webPlayer = new WebAudioPlayer(item);
+        mediaSession.setPlayer(webPlayer);
+        refreshPlaybackNotification();
+        activity.handleStreamUnavailable(videoId);
     }
 
     private void runOnPlayerThread(Runnable action) {
@@ -816,6 +873,7 @@ public class CadenceMediaService extends MediaSessionService {
     public void onDestroy() {
         if (progressHandler != null) progressHandler.removeCallbacksAndMessages(null);
         if (mediaSession != null) mediaSession.release();
+        if (webPlayer != null) webPlayer.release();
         if (player != null) player.release();
 
         if (instance == this) instance = null;

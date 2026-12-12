@@ -68,6 +68,11 @@ public class MainActivity extends BridgeActivity {
 
     public class AndroidMediaBridge {
         @JavascriptInterface
+        public void webProgress(String id, boolean playing, long position, long duration) {
+            runOnUiThread(() -> CadenceMediaService.webProgress(id, playing, position, duration));
+        }
+
+        @JavascriptInterface
         public void playTrack(String videoId, String title, String artist, String artworkUrl,
                           String backendUrl, String queueJson, int startIndex, boolean isPlaying) {
             Intent intent = new Intent(MainActivity.this, CadenceMediaService.class);
@@ -209,6 +214,22 @@ public class MainActivity extends BridgeActivity {
                         + positionMs + "," + durationMs + "," + isPlaying + ")";
                 getBridge().getWebView().evaluateJavascript(script, null);
             }
+        });
+    }
+
+    public void handleWebSeek(long position) {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().evaluateJavascript(
+                    "window.CadenceRemoteControl?.seek(" + position + ")", null);
+        }
+    }
+
+    public void handleStreamUnavailable(String videoId) {
+        runOnUiThread(() -> {
+            if (getBridge() == null || getBridge().getWebView() == null) return;
+            getBridge().getWebView().evaluateJavascript(
+                    "window.CadenceStreamUnavailable && window.CadenceStreamUnavailable("
+                            + org.json.JSONObject.quote(videoId) + ")", null);
         });
     }
 
