@@ -10,7 +10,7 @@ import java.util.Collections;
 
 // Mirrors WebView audio in the same Media3 session used for native playback.
 final class WebAudioPlayer extends SimpleBasePlayer {
-    private final MediaItem item;
+    private MediaItem item;
     private boolean playing;
     private long position;
     private long duration = C.TIME_UNSET;
@@ -18,6 +18,12 @@ final class WebAudioPlayer extends SimpleBasePlayer {
     WebAudioPlayer(MediaItem item) {
         super(Looper.getMainLooper());
         this.item = item;
+    }
+
+    void changeTrack(MediaItem next) {
+        item = next;
+        duration = C.TIME_UNSET;
+        update(false, 0, 0);
     }
 
     void update(boolean active, long positionMs, long durationMs) {

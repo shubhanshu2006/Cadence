@@ -814,6 +814,29 @@ public class CadenceMediaService extends MediaSessionService {
         }
     }
 
+    // Keep Media3 attached to the active renderer between background tracks.
+    // Switching to an idle ExoPlayer drops foreground status during resolution.
+    static boolean continueWebQueue(Intent intent, MainActivity activity) {
+        CadenceMediaService service = instance;
+        if (service == null || service.webPlayer == null || activity.hasWindowFocus()) return false;
+        String id = intent.getStringExtra(EXTRA_VIDEO_ID);
+        if (id == null || id.isEmpty() || !intent.getBooleanExtra(EXTRA_IS_PLAYING, true)) return false;
+        service.currentVideoId = id;
+        service.currentTitle = intent.getStringExtra(EXTRA_TITLE);
+        service.currentArtist = intent.getStringExtra(EXTRA_ARTIST);
+        service.currentArtworkUrl = intent.getStringExtra(EXTRA_ARTWORK_URL);
+        MediaMetadata metadata = new MediaMetadata.Builder()
+                .setTitle(service.currentTitle)
+                .setArtist(service.currentArtist)
+                .setAlbumTitle("Cadence Music")
+                .setArtworkUri(Uri.parse(service.currentArtworkUrl == null ? "" : service.currentArtworkUrl))
+                .build();
+        service.webPlayer.changeTrack(new MediaItem.Builder()
+                .setMediaId(id).setMediaMetadata(metadata).build());
+        activity.handleStreamUnavailable(id);
+        return true;
+    }
+
     private void restoreNativePlayer() {
         if (webPlayer == null) return;
         mediaSession.setPlayer(player);

@@ -86,6 +86,11 @@ public class MainActivity extends BridgeActivity {
             intent.putExtra(CadenceMediaService.EXTRA_START_INDEX, startIndex);
             intent.putExtra(CadenceMediaService.EXTRA_IS_PLAYING, isPlaying);
 
+            runOnUiThread(() -> startTrack(intent));
+        }
+
+        private void startTrack(Intent intent) {
+            if (CadenceMediaService.continueWebQueue(intent, MainActivity.this)) return;
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(intent);
