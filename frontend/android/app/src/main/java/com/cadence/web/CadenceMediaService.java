@@ -399,6 +399,7 @@ public class CadenceMediaService extends MediaSessionService {
                 .setMediaSourceFactory(mediaSources)
                 .setLoadControl(loadControl)
                 .setAudioAttributes(audioAttributes, true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setHandleAudioBecomingNoisy(true)
                 .build();
         player.addListener(new Player.Listener() {

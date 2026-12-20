@@ -174,6 +174,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const isPlayingRef = useRef<boolean>(isPlaying);
   isPlayingRef.current = isPlaying;
   const manualPauseRef = useRef<boolean>(false);
+  const backgroundRetry = useRef<{ id: string; until: number } | null>(null);
   const nativeQueueCommandRef = useRef<boolean>(false);
   const queueAppendIndexRef = useRef<number>(-1);
   const queueVersionRef = useRef(0);
@@ -212,8 +213,16 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Background playback preservation
   useEffect(() => {
-    const handleBackgroundPreservation = () => {
-      if (manualPauseRef.current || !currentSongRef.current || !isPlayingRef.current) return;
+    const handleBackgroundPreservation = (event: Event) => {
+      if ((window as any).AndroidMediaBridge?.playTrack) {
+        if (!document.hidden && document.hasFocus()) {
+          backgroundRetry.current = null;
+        } else if (fallbackRef.current && isPlayingRef.current && !manualPauseRef.current) {
+          backgroundRetry.current ??= { id: fallbackRef.current, until: performance.now() + 1500 };
+        }
+        return;
+      }
+      if (event.type === 'focus' || manualPauseRef.current || !currentSongRef.current || !isPlayingRef.current) return;
 
       setTimeout(() => {
         if (ytPlayerRef.current && isPlayingRef.current && !manualPauseRef.current) {
@@ -229,10 +238,12 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     document.addEventListener('visibilitychange', handleBackgroundPreservation);
     window.addEventListener('blur', handleBackgroundPreservation);
+    window.addEventListener('focus', handleBackgroundPreservation);
 
     return () => {
       document.removeEventListener('visibilitychange', handleBackgroundPreservation);
       window.removeEventListener('blur', handleBackgroundPreservation);
+      window.removeEventListener('focus', handleBackgroundPreservation);
     };
   }, []);
 
@@ -276,6 +287,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 if (fallbackRef.current) {
                   console.info("CadenceEmbed state", event.data);
                   if (event.data === 2) {
+                    const retry = backgroundRetry.current;
+
+                    // WebView may pause media as the activity loses visibility.
+                    if (retry && retry.id === fallbackRef.current && performance.now() < retry.until &&
+                        !manualPauseRef.current && (document.hidden || !document.hasFocus())) {
+                      retry.until = 0;
+                      event.target.playVideo();
+                    }
                     setIsPlaying(false);
                     return;
                   }
