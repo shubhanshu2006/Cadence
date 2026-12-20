@@ -803,6 +803,10 @@ public class CadenceMediaService extends MediaSessionService {
 
     private WebAudioPlayer webPlayer;
 
+    static boolean usesWebAudio() {
+        return instance != null && instance.webPlayer != null;
+    }
+
     static void webProgress(String id, boolean playing, long position, long duration) {
         CadenceMediaService service = instance;
         if (service != null && service.webPlayer != null && id.equals(service.currentVideoId)) {
